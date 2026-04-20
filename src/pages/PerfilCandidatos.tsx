@@ -186,7 +186,7 @@ function PerfilCandidatosList() {
           </p>
         </div>
         <Badge variant="secondary" className="text-[10px]">
-          {filtered.length >= 300 ? '+300 candidatos' : `${filtered.length} candidatos`}
+          {filtered.length >= 1000 ? '+1000 candidatos' : `${filtered.length} candidato${filtered.length !== 1 ? 's' : ''}`}
         </Badge>
       </div>
 
