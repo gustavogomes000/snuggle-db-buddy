@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useFilterStore } from '@/stores/filterStore';
 import { formatNumber, getPartidoCor } from '@/lib/eleicoes';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,7 +12,7 @@ import {
   Hash, Search, School, X, GitCompareArrows, Plus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { mdQuery, getTableName, getAnosDisponiveis, sqlComposicaoVotosCandidato, sqlSafe } from '@/lib/motherduck';
+import { mdQuery, getTableName, getAnosDisponiveis, sqlComposicaoVotosCandidato } from '@/lib/motherduck';
 import { useQuery } from '@tanstack/react-query';
 
 const fmt = (n: number | string) => Number(n || 0).toLocaleString('pt-BR');
@@ -47,39 +47,34 @@ interface CandidatoSelecionado extends ComparativoCandidato {
   partido: string;
 }
 
-/** Hook: search candidates across ALL available years — same logic as Dashboard (LEFT JOIN) */
-function useBuscarCandidatos(municipio: string, search: string) {
-  const anosDisponiveis = getAnosDisponiveis('candidatos');
+/** Hook: search candidates for a single year */
+function useBuscarCandidatos(municipio: string, search: string, ano: number) {
   return useQuery({
-    queryKey: ['busca-candidatos-comparativo-multi', municipio, search],
+    queryKey: ['busca-candidatos-comparativo', municipio, search, ano],
     queryFn: async () => {
       if (!search || search.length < 3) return [];
-      const searchUpper = sqlSafe(search.toUpperCase());
-      const munSafe = sqlSafe(municipio);
-
-      const subqueries = anosDisponiveis.map(a => {
-        const cand = getTableName('candidatos', a);
-        const isGeral = [2014, 2018, 2022].includes(a);
-        const munFilterCand = isGeral ? '' : `AND c.NM_UE = '${munSafe}'`;
-        const nameFilter = `(UPPER(c.NM_URNA_CANDIDATO) LIKE '%${searchUpper}%' OR UPPER(c.NM_CANDIDATO) LIKE '%${searchUpper}%')`;
-
-        // Direct candidate search - no JOIN needed (votes fetched only after selection)
-        return `
-          SELECT
-            CAST(c.SQ_CANDIDATO AS VARCHAR) AS sq_candidato,
-            c.NM_URNA_CANDIDATO AS candidato,
-            c.NM_CANDIDATO AS nome_completo,
-            c.SG_PARTIDO AS partido,
-            c.DS_CARGO AS cargo,
-            c.NR_CANDIDATO AS numero,
-            ${a} AS ano,
-            c.NM_UE AS municipio
-          FROM ${cand} c
-          WHERE ${nameFilter} ${munFilterCand}
-        `;
-      });
-
-      const sql = `SELECT DISTINCT * FROM (${subqueries.join('\nUNION ALL\n')}) sub ORDER BY candidato, ano DESC LIMIT 80`;
+      if (!getAnosDisponiveis('candidatos').includes(ano)) return [];
+      const searchUpper = search.toUpperCase().replace(/'/g, "''");
+      const cand = getTableName('candidatos', ano);
+      const isGeral = [2014, 2018, 2022].includes(ano);
+      const munFilter = isGeral ? '' : `AND c.NM_UE = '${municipio}'`;
+      const sql = `
+        SELECT DISTINCT
+          CAST(c.SQ_CANDIDATO AS VARCHAR) AS sq_candidato,
+          c.NM_URNA_CANDIDATO AS candidato,
+          c.NM_CANDIDATO AS nome_completo,
+          c.SG_PARTIDO AS partido,
+          c.DS_CARGO AS cargo,
+          c.NR_CANDIDATO AS numero,
+          ${ano} AS ano,
+          c.NM_UE AS municipio
+        FROM ${cand} c
+        WHERE (UPPER(c.NM_URNA_CANDIDATO) LIKE '%${searchUpper}%'
+            OR UPPER(c.NM_CANDIDATO) LIKE '%${searchUpper}%')
+          ${munFilter}
+        ORDER BY c.NM_URNA_CANDIDATO
+        LIMIT 50
+      `;
       return await mdQuery<CandidatoOption>(sql);
     },
     enabled: !!municipio && search.length >= 3,
@@ -96,15 +91,15 @@ function useComparativoZona(
     queryKey: ['comparativo-zona', municipio, selecionados.map(s => `${s.sq}_${s.ano}`)],
     queryFn: async () => {
       if (selecionados.length === 0) return [];
-      const municipioSafe = sqlSafe(municipio);
+      const municipioSafe = municipio.replace(/'/g, "''");
       const subqueries = selecionados.map((s, i) => {
         const vot = getTableName('votacao', s.ano);
-        const sqSafe = sqlSafe(s.sq);
+        const sqSafe = s.sq.replace(/'/g, "''");
         return `
           SELECT
             v.NR_ZONA AS zona,
             SUM(v.QT_VOTOS_NOMINAIS) AS votos,
-            '${sqlSafe(s.label)}' AS candidato_label,
+            '${s.label.replace(/'/g, "''")}' AS candidato_label,
             ${i} AS idx
           FROM ${vot} v
           WHERE CAST(v.SQ_CANDIDATO AS VARCHAR) = '${sqSafe}'
@@ -186,7 +181,13 @@ export default function ZonasEleitorais() {
   const [searchCandidato, setSearchCandidato] = useState('');
   const [selecionados, setSelecionados] = useState<CandidatoSelecionado[]>([]);
 
-  const { data: resultadosBusca, isLoading: buscando } = useBuscarCandidatos(municipio, searchCandidato);
+  // Clear selections when year changes
+  useEffect(() => {
+    setSelecionados([]);
+    setSearchCandidato('');
+  }, [ano]);
+
+  const { data: resultadosBusca, isLoading: buscando } = useBuscarCandidatos(municipio, searchCandidato, ano);
 
   const comparativoItems = useMemo(() =>
     selecionados.map(s => ({
@@ -231,15 +232,15 @@ export default function ZonasEleitorais() {
   }
 
   return (
-    <div className="space-y-3 sm:space-y-4 max-w-[1800px] mx-auto">
+    <div className="space-y-4 max-w-[1800px] mx-auto">
       {/* Header */}
       <div>
-        <h1 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
-          <GitCompareArrows className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
-          Comparativo Eleitoral
+        <h1 className="text-lg font-bold text-foreground flex items-center gap-2">
+          <GitCompareArrows className="w-5 h-5 text-primary" />
+          Comparativo Eleitoral por Zona e Escola
         </h1>
-        <p className="text-[10px] sm:text-xs text-muted-foreground">
-          {municipio} — Compare candidatos por zona e escola
+        <p className="text-xs text-muted-foreground">
+          {municipio} — {ano} — Compare candidatos da mesma eleição por zonas e escolas
         </p>
       </div>
 
@@ -250,7 +251,7 @@ export default function ZonasEleitorais() {
             Busque e adicione candidatos para comparar (máx. 8)
           </p>
 
-          <div className="relative w-full sm:max-w-md">
+          <div className="relative max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               placeholder="Digite o nome do candidato..."
@@ -277,22 +278,21 @@ export default function ZonasEleitorais() {
                     <div
                       key={`${key}_${i}`}
                       className={cn(
-                        'flex items-center justify-between px-3 py-2.5 hover:bg-muted/30 cursor-pointer border-b border-border/20 last:border-0',
+                        'flex items-center justify-between px-3 py-2 hover:bg-muted/30 cursor-pointer border-b border-border/20 last:border-0',
                         jaSelecionado && 'opacity-40 pointer-events-none'
                       )}
                       onClick={() => adicionarCandidato(c)}
                     >
-                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
-                        <Plus className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span className="text-xs font-medium truncate">{c.candidato}</span>
-                        <Badge variant="secondary" className="text-[9px] h-5">{c.ano}</Badge>
-                        <Badge variant="outline" className="text-[9px] h-5 hidden sm:inline-flex">{c.cargo}</Badge>
+                      <div className="flex items-center gap-2">
+                        <Plus className="w-3.5 h-3.5 text-primary" />
+                        <span className="text-xs font-medium">{c.candidato}</span>
+                        <Badge variant="outline" className="text-[9px] h-5">{c.cargo}</Badge>
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
                           style={{ backgroundColor: getPartidoCor(c.partido) + '20', color: getPartidoCor(c.partido) }}>
                           {c.partido}
                         </span>
                       </div>
-                      <Badge variant="outline" className="text-[10px] h-5 shrink-0 ml-1">{c.numero}</Badge>
+                      <Badge variant="outline" className="text-[10px] h-5">{c.numero}</Badge>
                     </div>
                   );
                 })
@@ -312,8 +312,8 @@ export default function ZonasEleitorais() {
                   onClick={() => removerCandidato(i)}
                 >
                   <span className="w-2 h-2 rounded-full" style={{ backgroundColor: CORES_COMPARATIVO[i] }} />
-                   {s.label}
-                   <span className="text-[9px] opacity-60">{s.ano} · {s.partido}</span>
+                  {s.label}
+                  <span className="text-[9px] opacity-60">{s.partido}</span>
                   <X className="w-3 h-3 ml-1" />
                 </Badge>
               ))}
@@ -346,15 +346,14 @@ export default function ZonasEleitorais() {
                   <TableHeader>
                     <TableRow className="bg-muted/30 hover:bg-muted/30">
                       <TableHead className="text-[10px] font-semibold w-[80px]">Zona</TableHead>
-                       {selecionados.map((s, i) => (
+                      {selecionados.map((s, i) => (
                         <TableHead key={i} className="text-[10px] font-semibold text-right min-w-[120px]">
                           <div className="flex items-center justify-end gap-1.5">
                             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: CORES_COMPARATIVO[i] }} />
                             <span className="truncate max-w-[100px]">{s.label}</span>
-                            <span className="opacity-50">{s.ano}</span>
                           </div>
                         </TableHead>
-                       ))}
+                      ))}
                       <TableHead className="text-[10px] font-semibold text-right">Diferença</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -459,15 +458,14 @@ export default function ZonasEleitorais() {
                       <TableHead className="text-[10px] font-semibold">Escola</TableHead>
                       <TableHead className="text-[10px] font-semibold w-[80px]">Zona</TableHead>
                       <TableHead className="text-[10px] font-semibold">Bairro</TableHead>
-                       {selecionados.map((s, i) => (
+                      {selecionados.map((s, i) => (
                         <TableHead key={i} className="text-[10px] font-semibold text-right min-w-[120px]">
                           <div className="flex items-center justify-end gap-1.5">
                             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: CORES_COMPARATIVO[i] }} />
                             <span className="truncate max-w-[100px]">{s.label}</span>
-                            <span className="opacity-50">{s.ano}</span>
                           </div>
                         </TableHead>
-                       ))}
+                      ))}
                     </TableRow>
                   </TableHeader>
                   <TableBody>

@@ -5,11 +5,6 @@ import { supabase } from '@/integrations/supabase/client';
 // Regra: ZERO IA para SQL. Tudo é TypeScript determinístico.
 // ═══════════════════════════════════════════════════════════════
 
-/** Sanitize a string for safe SQL interpolation (escape single quotes) */
-export function sqlSafe(value: string): string {
-  return value.replace(/'/g, "''").replace(/\\/g, '\\\\').replace(/;/g, '');
-}
-
 /**
  * Execute SQL against MotherDuck via the query-motherduck edge function.
  */
@@ -133,11 +128,11 @@ function buildGeoJoin(f: FiltrosPainel, votAlias = 'v', locAlias = 'loc'): { joi
   const anosLocal = getAnosDisponiveis('eleitorado_local');
   const anoLocal = anosLocal.includes(ano) ? ano : [...anosLocal].sort((a, b) => Math.abs(a - ano) - Math.abs(b - ano))[0] || 2024;
   const loc = getTableName('eleitorado_local', anoLocal);
-  const join = `INNER JOIN ${loc} ${locAlias} ON ${votAlias}.NR_ZONA = ${locAlias}.NR_ZONA AND ${votAlias}.NR_SECAO = ${locAlias}.NR_SECAO AND ${locAlias}.SG_UF = 'GO' AND ${locAlias}.NM_MUNICIPIO = '${sqlSafe(f.municipio || '')}'`;
+  const join = `INNER JOIN ${loc} ${locAlias} ON ${votAlias}.NR_ZONA = ${locAlias}.NR_ZONA AND ${votAlias}.NR_SECAO = ${locAlias}.NR_SECAO AND ${locAlias}.SG_UF = 'GO' AND ${locAlias}.NM_MUNICIPIO = '${f.municipio}'`;
   const conds: string[] = [];
-  if (f.zona) conds.push(`${votAlias}.NR_ZONA = ${Number(f.zona)}`);
-  if (f.bairro) conds.push(`${locAlias}.NM_BAIRRO = '${sqlSafe(f.bairro)}'`);
-  if (f.escola) conds.push(`${locAlias}.NM_LOCAL_VOTACAO = '${sqlSafe(f.escola)}'`);
+  if (f.zona) conds.push(`${votAlias}.NR_ZONA = ${f.zona}`);
+  if (f.bairro) conds.push(`${locAlias}.NM_BAIRRO = '${f.bairro}'`);
+  if (f.escola) conds.push(`${locAlias}.NM_LOCAL_VOTACAO = '${f.escola}'`);
   return { join, conds };
 }
 
@@ -145,12 +140,12 @@ function buildWhereClause(filtros: FiltrosPainel, campoMunicipio = 'NM_UE'): str
   const conds: string[] = [];
   const ano = filtros.ano || 2024;
   // For general elections, don't filter candidate origin by municipality
-  if (filtros.municipio && !isEleicaoGeral(ano)) conds.push(`${campoMunicipio} = '${sqlSafe(filtros.municipio)}'`);
-  if (filtros.cargo) conds.push(`DS_CARGO ILIKE '%${sqlSafe(filtros.cargo)}%'`);
-  if (filtros.partido) conds.push(`SG_PARTIDO = '${sqlSafe(filtros.partido)}'`);
-  if (filtros.turno) conds.push(`NR_TURNO = ${Number(filtros.turno)}`);
-  if (filtros.genero) conds.push(`DS_GENERO = '${sqlSafe(filtros.genero)}'`);
-  if (filtros.situacao) conds.push(`DS_SIT_TOT_TURNO ILIKE '%${sqlSafe(filtros.situacao)}%'`);
+  if (filtros.municipio && !isEleicaoGeral(ano)) conds.push(`${campoMunicipio} = '${filtros.municipio}'`);
+  if (filtros.cargo) conds.push(`DS_CARGO ILIKE '%${filtros.cargo}%'`);
+  if (filtros.partido) conds.push(`SG_PARTIDO = '${filtros.partido}'`);
+  if (filtros.turno) conds.push(`NR_TURNO = ${filtros.turno}`);
+  if (filtros.genero) conds.push(`DS_GENERO = '${filtros.genero}'`);
+  if (filtros.situacao) conds.push(`DS_SIT_TOT_TURNO ILIKE '%${filtros.situacao}%'`);
   return conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 }
 
@@ -170,13 +165,13 @@ export function sqlPainelCandidatos(filtros: FiltrosPainel = {}): string {
   const vot = getTableName('votacao', ano);
 
   const conds: string[] = [];
-  if (filtros.municipio && !geral) conds.push(`c.NM_UE = '${sqlSafe(filtros.municipio)}'`);
-  if (filtros.municipio && geral) conds.push(`v.NM_MUNICIPIO = '${sqlSafe(filtros.municipio)}'`);
-  if (filtros.cargo) conds.push(`c.DS_CARGO ILIKE '%${sqlSafe(filtros.cargo)}%'`);
-  if (filtros.partido) conds.push(`c.SG_PARTIDO = '${sqlSafe(filtros.partido)}'`);
-  if (filtros.turno) conds.push(`c.NR_TURNO = ${Number(filtros.turno)}`);
-  if (filtros.genero) conds.push(`c.DS_GENERO = '${sqlSafe(filtros.genero)}'`);
-  if (filtros.situacao) conds.push(`c.DS_SIT_TOT_TURNO ILIKE '%${sqlSafe(filtros.situacao)}%'`);
+  if (filtros.municipio && !geral) conds.push(`c.NM_UE = '${filtros.municipio}'`);
+  if (filtros.municipio && geral) conds.push(`v.NM_MUNICIPIO = '${filtros.municipio}'`);
+  if (filtros.cargo) conds.push(`c.DS_CARGO ILIKE '%${filtros.cargo}%'`);
+  if (filtros.partido) conds.push(`c.SG_PARTIDO = '${filtros.partido}'`);
+  if (filtros.turno) conds.push(`c.NR_TURNO = ${filtros.turno}`);
+  if (filtros.genero) conds.push(`c.DS_GENERO = '${filtros.genero}'`);
+  if (filtros.situacao) conds.push(`c.DS_SIT_TOT_TURNO ILIKE '%${filtros.situacao}%'`);
 
   // Geo filters: zone can be applied on votacao_candidato_munzona directly
   if (filtros.zona) conds.push(`v.NR_ZONA = ${filtros.zona}`);
@@ -254,7 +249,7 @@ export function sqlBensCandidato(ano: number, sqCandidato: string): string {
       DS_BEM_CANDIDATO AS descricao,
       CAST(REPLACE(VR_BEM_CANDIDATO, ',', '.') AS DOUBLE) AS valor
     FROM ${bens}
-    WHERE SQ_CANDIDATO = '${sqlSafe(sqCandidato)}'
+    WHERE SQ_CANDIDATO = '${sqCandidato}'
     ORDER BY valor DESC
   `.trim();
 }
@@ -268,7 +263,7 @@ export function sqlPatrimonioCandidato(ano: number, sqCandidato: string): string
       COUNT(*) AS total_bens,
       SUM(CAST(REPLACE(VR_BEM_CANDIDATO, ',', '.') AS DOUBLE)) AS patrimonio_total
     FROM ${bens}
-    WHERE SQ_CANDIDATO = '${sqlSafe(sqCandidato)}'
+    WHERE SQ_CANDIDATO = '${sqCandidato}'
   `.trim();
 }
 
@@ -276,9 +271,9 @@ export function sqlPatrimonioCandidato(ano: number, sqCandidato: string): string
 export function sqlVotacaoPorZona(ano: number, sqCandidato: string, filtros?: FiltrosPainel): string {
   const vot = getTableName('votacao', ano);
 
-  const conds: string[] = [`v.SQ_CANDIDATO = '${sqlSafe(sqCandidato)}'`];
-  if (filtros?.municipio && !isEleicaoGeral(ano)) conds.push(`v.NM_MUNICIPIO = '${sqlSafe(filtros.municipio)}'`);
-  if (filtros?.zona) conds.push(`v.NR_ZONA = ${Number(filtros.zona)}`);
+  const conds: string[] = [`v.SQ_CANDIDATO = '${sqCandidato}'`];
+  if (filtros?.municipio && !isEleicaoGeral(ano)) conds.push(`v.NM_MUNICIPIO = '${filtros.municipio}'`);
+  if (filtros?.zona) conds.push(`v.NR_ZONA = ${filtros.zona}`);
   const where = `WHERE ${conds.join(' AND ')}`;
 
   return `
@@ -297,9 +292,9 @@ export function sqlVotacaoPorZona(ano: number, sqCandidato: string, filtros?: Fi
 export function sqlVotacaoTerritorialDetalhada(ano: number, sqCandidato: string, filtros?: FiltrosPainel): string {
   const vot = getTableName('votacao', ano);
 
-  const conds: string[] = [`v.SQ_CANDIDATO = '${sqlSafe(sqCandidato)}'`];
-  if (filtros?.municipio && !isEleicaoGeral(ano)) conds.push(`v.NM_MUNICIPIO = '${sqlSafe(filtros.municipio)}'`);
-  if (filtros?.zona) conds.push(`v.NR_ZONA = ${Number(filtros.zona)}`);
+  const conds: string[] = [`v.SQ_CANDIDATO = '${sqCandidato}'`];
+  if (filtros?.municipio && !isEleicaoGeral(ano)) conds.push(`v.NM_MUNICIPIO = '${filtros.municipio}'`);
+  if (filtros?.zona) conds.push(`v.NR_ZONA = ${filtros.zona}`);
   const where = `WHERE ${conds.join(' AND ')}`;
 
   return `
@@ -413,12 +408,6 @@ function buildBoletimNormalizadoSubquery(ano: number): string | null {
 function buildBoletimCargoCondition(alias: string, cargo?: string | null): string {
   if (!cargo) return '';
   const cargoSafe = cargo.replace(/'/g, "''");
-  // Vice-prefeito/vice-governador shares the same ballot entry as the titular
-  const upper = cargoSafe.toUpperCase();
-  if (upper.startsWith('VICE-') || upper.startsWith('VICE ')) {
-    const titularCargo = cargoSafe.replace(/^VICE[- ]/i, '');
-    return `AND (UPPER(COALESCE(${alias}.ds_cargo_pergunta, '')) = UPPER('${cargoSafe}') OR UPPER(COALESCE(${alias}.ds_cargo_pergunta, '')) = UPPER('${titularCargo}'))`;
-  }
   return `AND UPPER(COALESCE(${alias}.ds_cargo_pergunta, '')) = UPPER('${cargoSafe}')`;
 }
 
@@ -446,12 +435,11 @@ interface HistoricoIdentificador {
 }
 
 function buildHistoricoCandidatoFilter(alias: string, identificador: HistoricoIdentificador): string {
-  // Prioriza CPF (mais confiável — nome pode variar entre eleições)
-  const cpfSafe = identificador.cpf?.trim().replace(/'/g, "''");
-  if (cpfSafe && cpfSafe.length >= 11) return `${alias}.NR_CPF_CANDIDATO = '${cpfSafe}'`;
-
   const nomeSafe = identificador.nomeCompleto?.trim().replace(/'/g, "''");
   if (nomeSafe) return `UPPER(TRIM(CAST(${alias}.NM_CANDIDATO AS VARCHAR))) = UPPER('${nomeSafe}')`;
+
+  const cpfSafe = identificador.cpf?.trim().replace(/'/g, "''");
+  if (cpfSafe) return `${alias}.NR_CPF_CANDIDATO = '${cpfSafe}'`;
 
   throw new Error('Identificador do histórico não informado.');
 }
@@ -471,7 +459,7 @@ function buildHistoricoBoletimVotesSubquery(ano: number, identificador: Historic
     JOIN (${boletimSubquery}) b
       ON b.nr_votavel = c2.NR_CANDIDATO
      AND b.ds_tipo_votavel = 'Nominal'
-     AND (UPPER(COALESCE(b.ds_cargo_pergunta, '')) = UPPER(c2.DS_CARGO) OR UPPER(COALESCE(b.ds_cargo_pergunta, '')) = UPPER(REPLACE(REPLACE(c2.DS_CARGO, 'VICE-', ''), 'VICE ', '')))
+     ${buildBoletimCargoCondition('b', 'c2.DS_CARGO').replace("'c2.DS_CARGO'", 'c2.DS_CARGO')}
      ${buildBoletimMunicipioCondition('b', ano, undefined).trim()}
     WHERE ${filtro}
       ${isEleicaoGeral(ano) ? '' : 'AND b.nm_municipio = c2.NM_UE'}
@@ -533,43 +521,10 @@ export function sqlComposicaoVotosCandidato(
     `.trim();
   }
 
-  // Fallback: votacao_secao TEM NR_VOTAVEL, QT_VOTOS, NM_LOCAL_VOTACAO por seção
-  if (getAnosDisponiveis('votacao_secao').includes(ano)) {
-    const vs = getTableName('votacao_secao', ano);
-    if (metadataSubquery) {
-      return `
-        SELECT
-          vs.NM_MUNICIPIO AS municipio,
-          COALESCE(meta.NM_BAIRRO, 'NÃO INFORMADO') AS bairro,
-          COALESCE(vs.NM_LOCAL_VOTACAO, 'NÃO INFORMADO') AS escola,
-          vs.NR_ZONA AS zona,
-          SUM(vs.QT_VOTOS) AS total_votos,
-          COUNT(DISTINCT vs.NR_SECAO) AS secoes
-        FROM ${vs} vs
-        LEFT JOIN (${metadataSubquery}) meta
-          ON vs.NR_ZONA = meta.NR_ZONA AND vs.NR_SECAO = meta.NR_SECAO
-            AND vs.NM_MUNICIPIO = meta.NM_MUNICIPIO
-        WHERE vs.NR_VOTAVEL = ${nrCandidato}
-          ${buildMunicipioCondition('vs', ano, municipio)}
-        GROUP BY vs.NM_MUNICIPIO, meta.NM_BAIRRO, vs.NM_LOCAL_VOTACAO, vs.NR_ZONA
-        ORDER BY total_votos DESC
-      `.trim();
-    }
-    return `
-      SELECT
-        vs.NM_MUNICIPIO AS municipio,
-        'NÃO INFORMADO' AS bairro,
-        COALESCE(vs.NM_LOCAL_VOTACAO, 'NÃO INFORMADO') AS escola,
-        vs.NR_ZONA AS zona,
-        SUM(vs.QT_VOTOS) AS total_votos,
-        COUNT(DISTINCT vs.NR_SECAO) AS secoes
-      FROM ${vs} vs
-      WHERE vs.NR_VOTAVEL = ${nrCandidato}
-        ${buildMunicipioCondition('vs', ano, municipio)}
-      GROUP BY vs.NM_MUNICIPIO, vs.NM_LOCAL_VOTACAO, vs.NR_ZONA
-      ORDER BY total_votos DESC
-    `.trim();
-  }
+  // Fallback para anos sem boletim_urna disponível.
+  // A tabela votacao_secao NÃO tem identificador do candidato,
+  // então não permite composição real por escola/bairro.
+  // Nesses casos, caímos para o agregado por zona.
 
   // Ultimate fallback: votacao_candidato_munzona (zone-level only)
   const vot = getTableName('votacao', ano);
@@ -605,7 +560,7 @@ export function sqlHistoricoCandidato(cpf: string, anosParam?: number[]): string
       SQ_CANDIDATO AS sq_candidato,
       NR_CANDIDATO AS numero
     FROM ${cand}
-    WHERE NR_CPF_CANDIDATO = '${sqlSafe(cpf)}'`;
+    WHERE NR_CPF_CANDIDATO = '${cpf}'`;
   });
 
   return `SELECT * FROM (${unions.join(' UNION ALL ')}) ORDER BY ano DESC`;
@@ -631,23 +586,13 @@ export function sqlHistoricoComVotos(identificador: HistoricoIdentificador): str
       c.DS_SIT_TOT_TURNO AS situacao,
       c.SQ_CANDIDATO AS sq_candidato,
       c.NR_CANDIDATO AS numero,
-      COALESCE(
-        NULLIF(v.total_votos, 0),
-        vn.total_votos,
-        vb.total_votos,
-        0
-      ) AS total_votos
+      COALESCE(NULLIF(v.total_votos, 0), vb.total_votos, 0) AS total_votos
     FROM ${cand} c
     LEFT JOIN (
       SELECT SQ_CANDIDATO, SUM(QT_VOTOS_NOMINAIS) AS total_votos
       FROM ${vot}
       GROUP BY SQ_CANDIDATO
     ) v ON c.SQ_CANDIDATO = v.SQ_CANDIDATO
-    LEFT JOIN (
-      SELECT NR_CANDIDATO, NM_MUNICIPIO, DS_CARGO, SUM(QT_VOTOS_NOMINAIS) AS total_votos
-      FROM ${vot}
-      GROUP BY NR_CANDIDATO, NM_MUNICIPIO, DS_CARGO
-    ) vn ON c.NR_CANDIDATO = vn.NR_CANDIDATO AND c.NM_UE = vn.NM_MUNICIPIO AND UPPER(c.DS_CARGO) = UPPER(vn.DS_CARGO) AND COALESCE(v.total_votos, 0) = 0
     ${boletimVotes ? `LEFT JOIN (${boletimVotes}) vb ON c.SQ_CANDIDATO = vb.sq_candidato` : 'LEFT JOIN (SELECT NULL AS sq_candidato, NULL AS total_votos) vb ON 1=0'}
     WHERE ${filtro}`);
   }
@@ -655,11 +600,7 @@ export function sqlHistoricoComVotos(identificador: HistoricoIdentificador): str
   return `SELECT * FROM (${unions.join(' UNION ALL ')}) ORDER BY ano DESC`;
 }
 
-/** Votos por zona de uma eleição específica. Usa boletim normalizado quando disponível.
- *  IMPORTANTE: para cargos MUNICIPAIS (vereador/prefeito), restringe ao município do candidato
- *  para evitar somar votos de homônimos com mesmo número de urna em outras cidades.
- *  Para cargos ESTADUAIS/FEDERAIS, mostra todas as cidades.
- */
+/** Votos por zona de uma eleição específica. Usa boletim normalizado quando disponível. */
 export function sqlVotosHistoricoPorZona(
   ano: number,
   sqCandidato: string | null,
@@ -668,11 +609,6 @@ export function sqlVotosHistoricoPorZona(
   municipio?: string | null,
 ): string {
   const boletimSubquery = buildBoletimNormalizadoSubquery(ano);
-  const cargoUpper = (cargo || '').toUpperCase();
-  const isCargoMunicipal = /VEREADOR|PREFEITO/.test(cargoUpper);
-  const municipioSafe = municipio ? sqlSafe(municipio) : null;
-  // Só restringe por município quando o cargo é municipal e temos o município do candidato
-  const restringePorMunicipio = isCargoMunicipal && municipioSafe;
 
   if (boletimSubquery && nrCandidato) {
     return `
@@ -684,7 +620,7 @@ export function sqlVotosHistoricoPorZona(
       WHERE b.nr_votavel = ${nrCandidato}
         AND b.ds_tipo_votavel = 'Nominal'
         ${buildBoletimCargoCondition('b', cargo)}
-        ${restringePorMunicipio ? `AND UPPER(b.nm_municipio) = UPPER('${municipioSafe}')` : ''}
+        ${buildBoletimMunicipioCondition('b', ano, municipio)}
       GROUP BY b.nr_zona, b.nm_municipio
       ORDER BY total_votos DESC
     `.trim();
@@ -693,16 +629,14 @@ export function sqlVotosHistoricoPorZona(
   const vot = getTableName('votacao', ano);
   const conds: string[] = [];
 
-  if (sqCandidato) conds.push(`v.SQ_CANDIDATO = '${sqlSafe(sqCandidato)}'`);
-  else if (nrCandidato) conds.push(`v.NR_CANDIDATO = ${Number(nrCandidato)}`);
+  if (sqCandidato) conds.push(`v.SQ_CANDIDATO = '${sqCandidato}'`);
+  else if (nrCandidato) conds.push(`v.NR_CANDIDATO = ${nrCandidato}`);
 
-  // Restringe ao município APENAS quando filtramos por NR_CANDIDATO (homônimos com mesmo número)
-  // SQ_CANDIDATO já é único globalmente, mas adicionar o filtro é seguro e evita lixo de dados
-  if (restringePorMunicipio && nrCandidato && !sqCandidato) {
-    conds.push(`UPPER(v.NM_MUNICIPIO) = UPPER('${municipioSafe}')`);
+  if (municipio && !isEleicaoGeral(ano)) {
+    conds.push(`v.NM_MUNICIPIO = '${municipio.replace(/'/g, "''")}'`);
   }
 
-  const primaryQuery = `
+  return `
     SELECT
       v.NR_ZONA AS zona,
       v.NM_MUNICIPIO AS municipio,
@@ -712,28 +646,6 @@ export function sqlVotosHistoricoPorZona(
     GROUP BY v.NR_ZONA, v.NM_MUNICIPIO
     ORDER BY total_votos DESC
   `.trim();
-
-  // If we have both sqCandidato AND nrCandidato, provide a UNION fallback
-  if (sqCandidato && nrCandidato) {
-    return `
-      WITH primary_result AS (${primaryQuery})
-      SELECT * FROM primary_result
-      WHERE (SELECT COUNT(*) FROM primary_result) > 0
-      UNION ALL
-      SELECT
-        v.NR_ZONA AS zona,
-        v.NM_MUNICIPIO AS municipio,
-        SUM(v.QT_VOTOS_NOMINAIS) AS total_votos
-      FROM ${vot} v
-      WHERE v.NR_CANDIDATO = ${nrCandidato}
-        ${restringePorMunicipio ? `AND UPPER(v.NM_MUNICIPIO) = UPPER('${municipioSafe}')` : ''}
-        AND (SELECT COUNT(*) FROM primary_result) = 0
-      GROUP BY v.NR_ZONA, v.NM_MUNICIPIO
-      ORDER BY total_votos DESC
-    `.trim();
-  }
-
-  return primaryQuery;
 }
 
 /** Votos por local de votação de uma zona específica em uma eleição.
@@ -864,8 +776,8 @@ export function sqlRankingPatrimonio(filtros: FiltrosPainel = {}): string {
   const limit = filtros.limite || 20;
 
   const conds: string[] = [];
-  if (filtros.municipio) conds.push(`c.NM_UE = '${sqlSafe(filtros.municipio)}'`);
-  if (filtros.cargo) conds.push(`c.DS_CARGO ILIKE '%${sqlSafe(filtros.cargo)}%'`);
+  if (filtros.municipio) conds.push(`c.NM_UE = '${filtros.municipio}'`);
+  if (filtros.cargo) conds.push(`c.DS_CARGO ILIKE '%${filtros.cargo}%'`);
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
   return `
@@ -892,7 +804,7 @@ export function sqlComparecimento(filtros: FiltrosPainel = {}): string {
   const comp = geo ? getTableName('detalhe_secao', ano) : getTableName('detalhe_munzona', ano);
 
   const conds: string[] = [];
-  if (filtros.municipio) conds.push(`d.NM_MUNICIPIO = '${sqlSafe(filtros.municipio)}'`);
+  if (filtros.municipio) conds.push(`d.NM_MUNICIPIO = '${filtros.municipio}'`);
   if (filtros.turno) conds.push(`d.NR_TURNO = ${filtros.turno}`);
   if (filtros.zona) conds.push(`d.NR_ZONA = ${filtros.zona}`);
 
@@ -925,8 +837,8 @@ export function sqlRankingPartidos(filtros: FiltrosPainel = {}): string {
   const vp = geo ? getTableName('votacao_secao', ano) : getTableName('votacao_partido', ano);
 
   const conds: string[] = [];
-  if (filtros.municipio) conds.push(`v.NM_MUNICIPIO = '${sqlSafe(filtros.municipio)}'`);
-  if (filtros.cargo && !geo) conds.push(`v.DS_CARGO ILIKE '%${sqlSafe(filtros.cargo)}%'`);
+  if (filtros.municipio) conds.push(`v.NM_MUNICIPIO = '${filtros.municipio}'`);
+  if (filtros.cargo && !geo) conds.push(`v.DS_CARGO ILIKE '%${filtros.cargo}%'`);
   if (filtros.turno) conds.push(`v.NR_TURNO = ${filtros.turno}`);
   if (filtros.zona) conds.push(`v.NR_ZONA = ${filtros.zona}`);
 
@@ -1004,7 +916,7 @@ export function sqlLocaisVotacao(ano: number, municipio: string): string {
       SUM(QT_ELEITOR_SECAO) AS eleitores
     FROM ${tab}
     WHERE SG_UF = 'GO'
-      AND NM_MUNICIPIO = '${sqlSafe(municipio)}'
+      AND NM_MUNICIPIO = '${municipio}'
       AND NM_LOCAL_VOTACAO IS NOT NULL AND NM_LOCAL_VOTACAO != ''
     GROUP BY NM_LOCAL_VOTACAO, NR_ZONA, NM_BAIRRO, DS_ENDERECO
     ORDER BY eleitores DESC
@@ -1021,8 +933,8 @@ export function sqlSecoesLocal(ano: number, municipio: string, localVotacao: str
       SUM(QT_ELEITOR_SECAO) AS eleitores
     FROM ${tab}
     WHERE SG_UF = 'GO'
-      AND NM_MUNICIPIO = '${sqlSafe(municipio)}'
-      AND NM_LOCAL_VOTACAO = '${sqlSafe(localVotacao)}'
+      AND NM_MUNICIPIO = '${municipio}'
+      AND NM_LOCAL_VOTACAO = '${localVotacao}'
     GROUP BY NR_SECAO, NR_ZONA
     ORDER BY NR_SECAO
   `.trim();
@@ -1039,7 +951,7 @@ export function sqlEleitoresPorBairro(ano: number, municipio: string): string {
       SUM(QT_ELEITOR_SECAO) AS eleitores
     FROM ${tab}
     WHERE SG_UF = 'GO'
-      AND NM_MUNICIPIO = '${sqlSafe(municipio)}'
+      AND NM_MUNICIPIO = '${municipio}'
       AND NM_BAIRRO IS NOT NULL AND NM_BAIRRO != ''
     GROUP BY NM_BAIRRO
     ORDER BY eleitores DESC
@@ -1054,11 +966,11 @@ export function sqlVotosRegional(filtros: FiltrosPainel = {}): string {
   const loc = getTableName('eleitorado_local', ano);
   const municipio = filtros.municipio || 'GOIÂNIA';
 
-  const conds: string[] = [`v.NM_MUNICIPIO = '${sqlSafe(municipio)}'`];
-  if (filtros.turno) conds.push(`v.NR_TURNO = ${Number(filtros.turno)}`);
-  if (filtros.zona) conds.push(`v.NR_ZONA = ${Number(filtros.zona)}`);
-  if (filtros.bairro) conds.push(`loc.NM_BAIRRO = '${sqlSafe(filtros.bairro)}'`);
-  if (filtros.escola) conds.push(`loc.NM_LOCAL_VOTACAO = '${sqlSafe(filtros.escola)}'`);
+  const conds: string[] = [`v.NM_MUNICIPIO = '${municipio}'`];
+  if (filtros.turno) conds.push(`v.NR_TURNO = ${filtros.turno}`);
+  if (filtros.zona) conds.push(`v.NR_ZONA = ${filtros.zona}`);
+  if (filtros.bairro) conds.push(`loc.NM_BAIRRO = '${filtros.bairro}'`);
+  if (filtros.escola) conds.push(`loc.NM_LOCAL_VOTACAO = '${filtros.escola}'`);
 
   const where = `WHERE ${conds.join(' AND ')}`;
 
@@ -1072,7 +984,7 @@ export function sqlVotosRegional(filtros: FiltrosPainel = {}): string {
     FROM ${vot} v
     INNER JOIN ${loc} loc
       ON v.NR_ZONA = loc.NR_ZONA AND v.NR_SECAO = loc.NR_SECAO
-      AND loc.SG_UF = 'GO' AND loc.NM_MUNICIPIO = '${sqlSafe(municipio)}'
+      AND loc.SG_UF = 'GO' AND loc.NM_MUNICIPIO = '${municipio}'
     ${where}
     GROUP BY v.NR_ZONA, loc.NM_BAIRRO, loc.NM_LOCAL_VOTACAO
     ORDER BY total_votos DESC
@@ -1085,7 +997,7 @@ export function sqlEvolucaoComparecimento(municipio: string): string {
   const unions = anos.map(a => {
     const tab = getTableName('detalhe_munzona', a);
     return `SELECT ${a} AS ano, SUM(QT_APTOS) AS eleitores, SUM(QT_COMPARECIMENTO) AS comparecimento
-      FROM ${tab} WHERE NM_MUNICIPIO = '${sqlSafe(municipio)}' AND NR_TURNO = 1`;
+      FROM ${tab} WHERE NM_MUNICIPIO = '${municipio}' AND NR_TURNO = 1`;
   });
 
   return `SELECT * FROM (${unions.join(' UNION ALL ')}) ORDER BY ano`;
@@ -1124,8 +1036,8 @@ export function sqlVotosPorBairro(ano: number, municipio: string): string {
     FROM ${vot} v
     JOIN ${loc} l
       ON v.NR_ZONA = l.NR_ZONA AND v.NR_SECAO = l.NR_SECAO
-      AND l.SG_UF = 'GO' AND l.NM_MUNICIPIO = '${sqlSafe(municipio)}'
-    WHERE v.NM_MUNICIPIO = '${sqlSafe(municipio)}'
+      AND l.SG_UF = 'GO' AND l.NM_MUNICIPIO = '${municipio}'
+    WHERE v.NM_MUNICIPIO = '${municipio}'
       AND l.NM_BAIRRO IS NOT NULL AND l.NM_BAIRRO != ''
     GROUP BY l.NM_BAIRRO
     ORDER BY votos DESC
@@ -1142,8 +1054,8 @@ export function sqlVotosCandidatoPorBairro(ano: number, municipio: string, sqCan
       v.NM_MUNICIPIO AS municipio,
       SUM(v.QT_VOTOS_NOMINAIS) AS votos
     FROM ${vot} v
-    WHERE v.NM_MUNICIPIO = '${sqlSafe(municipio)}'
-      AND v.SQ_CANDIDATO = '${sqlSafe(sqCandidato)}'
+    WHERE v.NM_MUNICIPIO = '${municipio}'
+      AND v.SQ_CANDIDATO = '${sqCandidato}'
     GROUP BY v.NR_ZONA, v.NM_MUNICIPIO
     ORDER BY votos DESC
   `.trim();
@@ -1164,9 +1076,9 @@ export function sqlEscolasPorBairro(ano: number, municipio: string, bairro: stri
     FROM ${vot} v
     JOIN ${loc} l
       ON v.NR_ZONA = l.NR_ZONA AND v.NR_SECAO = l.NR_SECAO
-      AND l.SG_UF = 'GO' AND l.NM_MUNICIPIO = '${sqlSafe(municipio)}'
-    WHERE v.NM_MUNICIPIO = '${sqlSafe(municipio)}'
-      AND l.NM_BAIRRO = '${sqlSafe(bairro)}'
+      AND l.SG_UF = 'GO' AND l.NM_MUNICIPIO = '${municipio}'
+    WHERE v.NM_MUNICIPIO = '${municipio}'
+      AND l.NM_BAIRRO = '${bairro}'
     GROUP BY l.NM_LOCAL_VOTACAO, l.DS_ENDERECO, l.NR_ZONA
     ORDER BY votos DESC
   `.trim();

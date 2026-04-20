@@ -1,4 +1,5 @@
-/* Fonts loaded via <link preload> in index.html for non-blocking render */
+/* NOTE: @import must come before Tailwind directives for Vite CSS. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -124,61 +125,11 @@
   letter-spacing: -0.02em;
 }
 
-/* Mobile: hide non-essential table columns */
-@media (max-width: 639px) {
-  .hide-mobile { display: none !important; }
-}
-
-/* Touch-friendly tap targets */
-@media (pointer: coarse) {
-  .touch-target { min-height: 44px; }
-}
-
 /* Glass morphism card */
 .glass-card {
   background: hsl(0 0% 100% / 0.7);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid hsl(var(--border));
-  box-shadow: 0 4px 20px -2px hsl(0 0% 0% / 0.05);
-}
-
-/* ===== PWA / Mobile Optimizations ===== */
-
-/* Safe area insets for notched devices (iPhone X+) */
-@supports (padding: env(safe-area-inset-top)) {
-  .pwa-safe-top { padding-top: env(safe-area-inset-top); }
-  .pwa-safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
-}
-
-/* Prevent pull-to-refresh interfering with scroll areas */
-@media (max-width: 768px) {
-  main {
-    overscroll-behavior-y: contain;
-  }
-}
-
-/* Mobile filter bar horizontal scroll */
-.mobile-filter-scroll {
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.mobile-filter-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-/* Mobile table containers: momentum scrolling */
-@media (max-width: 768px) {
-  .overflow-x-auto {
-    -webkit-overflow-scrolling: touch;
-  }
-}
-
-/* Prevent text selection on interactive elements in mobile */
-@media (pointer: coarse) {
-  button, [role="button"], .cursor-pointer {
-    -webkit-tap-highlight-color: transparent;
-    user-select: none;
-  }
+  box-shadow: 0 4px 20px -2px hsl(0 0% 0% / 0.05); /* Sombras suaves estilo linkedin */
 }

@@ -25,12 +25,10 @@ export const useEscolas = () => {
   return useQuery<{ status: string; total: number; dados: EscolaItem[] }, Error>({
     queryKey: ['escolas-md', ano, municipio, zona],
     queryFn: async () => {
-      const anosLocal = getAnosDisponiveis('eleitorado_local');
-      const anoLocal = anosLocal.includes(ano) ? ano : ([...anosLocal].sort((a, b) => Math.abs(a - ano) - Math.abs(b - ano))[0] || null);
-      if (!anoLocal) {
+      if (!getAnosDisponiveis('eleitorado_local').includes(ano)) {
         return { status: 'ok', total: 0, dados: [] };
       }
-      const loc = getTableName('eleitorado_local', anoLocal);
+      const loc = getTableName('eleitorado_local', ano);
       const zonaCond = zona ? ` AND NR_ZONA = ${zona}` : '';
       const rows = await mdQuery<any>(`
         SELECT
@@ -66,12 +64,18 @@ export const useEscolas = () => {
   });
 };
 
-/** Pessoal (lideranças/fiscais) por zona+seção — desativado (sem backend) */
-export const useEscolaPessoal = (_zona: string | number, _secao: string) => {
+/** Pessoal (lideranças/fiscais) por zona+seção — Supabase */
+export const useEscolaPessoal = (zona: string | number, secao: string) => {
+  const ano = useFilterStore((state) => state.ano);
+
   return useQuery<{ status: string; total: number; dados: PessoalItem[] }, Error>({
-    queryKey: ['escola-pessoal', _zona, _secao],
-    queryFn: async () => ({ status: 'ok', total: 0, dados: [] }),
-    staleTime: Infinity,
-    enabled: false,
+    queryKey: ['escola-pessoal', ano, zona, secao],
+    queryFn: async () => {
+      const resp = await fetch(`/api/dados/escolas/pessoal?ano=${ano}&zona=${zona}&secao=${secao}`);
+      if (!resp.ok) throw new Error('Falha ao carregar pessoal da escola');
+      return resp.json();
+    },
+    staleTime: 5 * 60 * 1000,
+    enabled: !!zona && !!secao,
   });
 };
