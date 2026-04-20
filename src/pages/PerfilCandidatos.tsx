@@ -31,13 +31,15 @@ function useCandidatos(ano: number, municipio: string, cargo: string | null, par
       const geral = isEleicaoGeral(ano);
       const conds: string[] = [`SG_UF = 'GO'`, `NR_TURNO = 1`];
 
-      if (!geral && municipio !== '_todos') conds.push(`NM_UE = '${municipio}'`);
+      const b = busca.toLowerCase().trim();
+      // Quando há busca textual, expande para Goiás inteiro (ignora filtro de município)
+      const ignorarMunicipio = !!b;
+
+      if (!geral && municipio !== '_todos' && !ignorarMunicipio) conds.push(`NM_UE = '${municipio}'`);
       if (cargo) conds.push(`DS_CARGO = '${cargo}'`);
       if (partido) conds.push(`SG_PARTIDO = '${partido}'`);
-      
-      const b = busca.toLowerCase().trim();
+
       if (b) {
-        // Remover acentos básicos para não falhar a busca (fallback simples no LIKE)
         const normalizeSQL = (str: string) => str.replace(/['"]/g, '');
         const val = normalizeSQL(b);
         conds.push(`(NM_URNA_CANDIDATO ILIKE '%${val}%' OR NM_CANDIDATO ILIKE '%${val}%' OR NR_CANDIDATO::VARCHAR LIKE '%${val}%' OR SG_PARTIDO ILIKE '%${val}%')`);
@@ -63,7 +65,7 @@ function useCandidatos(ano: number, municipio: string, cargo: string | null, par
         FROM ${tab}
         WHERE ${conds.join(' AND ')}
         ORDER BY NM_URNA_CANDIDATO
-        LIMIT 300
+        LIMIT ${b ? 1000 : 300}
       `;
 
       return await mdQuery<any>(sql);
@@ -184,7 +186,7 @@ function PerfilCandidatosList() {
           </p>
         </div>
         <Badge variant="secondary" className="text-[10px]">
-          {filtered.length >= 300 ? '+300 candidatos' : `${filtered.length} candidatos`}
+          {filtered.length >= 1000 ? '+1000 candidatos' : `${filtered.length} candidato${filtered.length !== 1 ? 's' : ''}`}
         </Badge>
       </div>
 
