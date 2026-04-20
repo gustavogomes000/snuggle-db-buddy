@@ -636,6 +636,10 @@ export function sqlVotosHistoricoPorZona(
     conds.push(`v.NM_MUNICIPIO = '${municipio.replace(/'/g, "''")}'`);
   }
 
+  if (cargo) {
+    conds.push(`UPPER(COALESCE(v.DS_CARGO, '')) = UPPER('${cargo.replace(/'/g, "''")}')`);
+  }
+
   return `
     SELECT
       v.NR_ZONA AS zona,
