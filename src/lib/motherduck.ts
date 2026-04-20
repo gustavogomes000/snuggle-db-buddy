@@ -636,6 +636,10 @@ export function sqlVotosHistoricoPorZona(
     conds.push(`v.NM_MUNICIPIO = '${municipio.replace(/'/g, "''")}'`);
   }
 
+  if (cargo) {
+    conds.push(`UPPER(COALESCE(v.DS_CARGO, '')) = UPPER('${cargo.replace(/'/g, "''")}')`);
+  }
+
   return `
     SELECT
       v.NR_ZONA AS zona,
@@ -709,6 +713,7 @@ export function sqlVotosHistoricoPorLocal(
 
   // Fallback: no boletim_urna for this year (e.g. 2016)
   // Use votacao_secao which has NR_VOTAVEL, QT_VOTOS, NM_LOCAL_VOTACAO per section
+  const cargoFilterVS = cargo ? `AND UPPER(COALESCE(vs.DS_CARGO, '')) = UPPER('${cargo.replace(/'/g, "''")}')` : '';
   if (getAnosDisponiveis('votacao_secao').includes(ano)) {
     const vs = getTableName('votacao_secao', ano);
     if (metadataSubquery) {
@@ -725,6 +730,7 @@ export function sqlVotosHistoricoPorLocal(
         WHERE vs.NM_MUNICIPIO = '${municipioSafe}'
           AND vs.NR_VOTAVEL = ${nrCandidato}
           AND vs.NR_ZONA = ${zona}
+          ${cargoFilterVS}
         GROUP BY
           COALESCE(meta.NM_BAIRRO, 'NÃO INFORMADO'),
           COALESCE(vs.NM_LOCAL_VOTACAO, 'NÃO INFORMADO'),
@@ -743,6 +749,7 @@ export function sqlVotosHistoricoPorLocal(
       WHERE vs.NM_MUNICIPIO = '${municipioSafe}'
         AND vs.NR_VOTAVEL = ${nrCandidato}
         AND vs.NR_ZONA = ${zona}
+        ${cargoFilterVS}
       GROUP BY vs.NM_LOCAL_VOTACAO, vs.NR_ZONA
       ORDER BY total_votos DESC
     `.trim();
@@ -761,6 +768,7 @@ export function sqlVotosHistoricoPorLocal(
     WHERE v.NM_MUNICIPIO = '${municipioSafe}'
       AND v.NR_ZONA = ${zona}
       AND v.NR_CANDIDATO = ${nrCandidato}
+      ${buildCargoCondition('v', cargo)}
     GROUP BY v.NR_ZONA
     ORDER BY total_votos DESC
   `.trim();
