@@ -31,13 +31,15 @@ function useCandidatos(ano: number, municipio: string, cargo: string | null, par
       const geral = isEleicaoGeral(ano);
       const conds: string[] = [`SG_UF = 'GO'`, `NR_TURNO = 1`];
 
-      if (!geral && municipio !== '_todos') conds.push(`NM_UE = '${municipio}'`);
+      const b = busca.toLowerCase().trim();
+      // Quando há busca textual, expande para Goiás inteiro (ignora filtro de município)
+      const ignorarMunicipio = !!b;
+
+      if (!geral && municipio !== '_todos' && !ignorarMunicipio) conds.push(`NM_UE = '${municipio}'`);
       if (cargo) conds.push(`DS_CARGO = '${cargo}'`);
       if (partido) conds.push(`SG_PARTIDO = '${partido}'`);
-      
-      const b = busca.toLowerCase().trim();
+
       if (b) {
-        // Remover acentos básicos para não falhar a busca (fallback simples no LIKE)
         const normalizeSQL = (str: string) => str.replace(/['"]/g, '');
         const val = normalizeSQL(b);
         conds.push(`(NM_URNA_CANDIDATO ILIKE '%${val}%' OR NM_CANDIDATO ILIKE '%${val}%' OR NR_CANDIDATO::VARCHAR LIKE '%${val}%' OR SG_PARTIDO ILIKE '%${val}%')`);
