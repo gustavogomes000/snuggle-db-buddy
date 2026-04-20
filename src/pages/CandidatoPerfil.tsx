@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Award, Building2, Calendar, ChevronDown, ChevronUp, Coins, ExternalLink, GraduationCap, Landmark, MapPinned, Search, Shield, TrendingUp, User, Vote, XCircle } from 'lucide-react';
+import { ArrowLeft, Award, Building2, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Coins, ExternalLink, GraduationCap, Landmark, MapPinned, Search, Shield, TrendingUp, User, Users, Vote, XCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
   mdQuery,
@@ -78,175 +78,8 @@ function ProfileSkeleton() {
 }
 
 // ═══════════════════════════════════════════════════════
-// VOTE COMPOSITION WITH SEARCH
+// HELPER COMPONENTS
 // ═══════════════════════════════════════════════════════
-
-function VoteCompositionSection({
-  composicaoRows,
-  isLoading,
-  nrCandidato,
-  ano,
-}: {
-  composicaoRows: AnyRow[];
-  isLoading: boolean;
-  nrCandidato: string | number | null;
-  ano: number;
-}) {
-  const [busca, setBusca] = useState('');
-
-  const totalGeral = useMemo(
-    () => composicaoRows.reduce((s, r) => s + Number(r.total_votos || 0), 0),
-    [composicaoRows],
-  );
-
-  const filtered = useMemo(() => {
-    if (!busca) return composicaoRows;
-    const q = busca.toLowerCase();
-    return composicaoRows.filter(r =>
-      String(r.municipio || '').toLowerCase().includes(q) ||
-      String(r.bairro || '').toLowerCase().includes(q) ||
-      String(r.escola || '').toLowerCase().includes(q) ||
-      String(r.zona || '').includes(q)
-    );
-  }, [composicaoRows, busca]);
-
-  const porBairro = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of filtered) {
-      const b = String(r.bairro || '').trim();
-      if (!b || b === 'NÃO INFORMADO') continue;
-      map.set(b, (map.get(b) || 0) + Number(r.total_votos || 0));
-    }
-    return [...map.entries()]
-      .map(([bairro, votos]) => ({ bairro, votos }))
-      .sort((a, b) => b.votos - a.votos);
-  }, [filtered]);
-
-  const porMunicipio = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of filtered) {
-      const m = String(r.municipio || 'NÃO INFORMADO');
-      map.set(m, (map.get(m) || 0) + Number(r.total_votos || 0));
-    }
-    return [...map.entries()]
-      .map(([municipio, votos]) => ({ municipio, votos }))
-      .sort((a, b) => b.votos - a.votos);
-  }, [filtered]);
-
-  const porZona = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of filtered) {
-      const z = String(r.zona || '');
-      map.set(z, (map.get(z) || 0) + Number(r.total_votos || 0));
-    }
-    return [...map.entries()]
-      .map(([zona, votos]) => ({ zona, votos }))
-      .sort((a, b) => b.votos - a.votos);
-  }, [filtered]);
-
-  const totalFiltered = useMemo(
-    () => filtered.reduce((s, r) => s + Number(r.total_votos || 0), 0),
-    [filtered],
-  );
-
-  return (
-    <section className="bg-white rounded-xl border border-border p-4 space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <MapPinned className="w-4 h-4 text-primary" />
-        <h3 className="text-sm font-semibold text-slate-900">Composição de Votos</h3>
-        {totalGeral > 0 && (
-          <Badge className="bg-primary text-primary-foreground text-[10px]">
-            {totalGeral.toLocaleString('pt-BR')} votos
-          </Badge>
-        )}
-      </div>
-
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          placeholder="Buscar por zona, bairro ou escola..."
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          className="pl-9 h-9 text-sm"
-        />
-      </div>
-
-      {isLoading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-6 w-full" />
-          <Skeleton className="h-6 w-full" />
-        </div>
-      ) : composicaoRows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {!nrCandidato ? 'Número de urna não disponível.' : `Sem dados de votação detalhada para ${ano}.`}
-        </p>
-      ) : (
-        <div className="space-y-4">
-          {/* KPIs */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-            <KpiCard label="Total de Votos" value={totalFiltered.toLocaleString('pt-BR')} />
-            <KpiCard label="Municípios" value={String(porMunicipio.length)} />
-            <KpiCard label="Zonas Eleitorais" value={String(porZona.length)} />
-            <KpiCard label="Bairros" value={String(porBairro.length)} />
-            <KpiCard label="Locais de Votação" value={String(filtered.length)} />
-          </div>
-
-          {porMunicipio.length > 0 && (
-            <VoteTable
-              title="Votos por Município"
-              columns={['Município', 'Votos', '%']}
-              rows={porMunicipio.map((r) => {
-                const pct = totalFiltered > 0 ? (r.votos / totalFiltered) * 100 : 0;
-                return [r.municipio, r.votos.toLocaleString('pt-BR'), `${pct.toFixed(1)}%`, pct];
-              })}
-            />
-          )}
-
-          {/* Bairros */}
-          {porBairro.length > 0 && (
-            <VoteTable
-              title="Votos por Bairro"
-              columns={['Bairro', 'Votos', '%']}
-              rows={porBairro.slice(0, 30).map((r, i) => {
-                const pct = totalFiltered > 0 ? (r.votos / totalFiltered) * 100 : 0;
-                return [r.bairro, r.votos.toLocaleString('pt-BR'), `${pct.toFixed(1)}%`, pct];
-              })}
-            />
-          )}
-
-          {/* Zonas */}
-          {porZona.length > 0 && (
-            <VoteTable
-              title="Votos por Zona Eleitoral"
-              columns={['Zona', 'Votos', '%']}
-              rows={porZona.map((r) => {
-                const pct = totalFiltered > 0 ? (r.votos / totalFiltered) * 100 : 0;
-                return [r.zona, r.votos.toLocaleString('pt-BR'), `${pct.toFixed(1)}%`, pct];
-              })}
-            />
-          )}
-
-          {/* Escolas */}
-          {filtered.length > 0 && (
-            <VoteTable
-              title="Votos por Local de Votação"
-              columns={['Município', 'Zona', 'Bairro', 'Escola', 'Votos', '%']}
-              rows={[...filtered]
-                .sort((a, b) => Number(b.total_votos || 0) - Number(a.total_votos || 0))
-                .slice(0, 50)
-                .map(r => {
-                  const v = Number(r.total_votos || 0);
-                  const pct = totalFiltered > 0 ? (v / totalFiltered) * 100 : 0;
-                  return [r.municipio, r.zona, r.bairro, r.escola, v.toLocaleString('pt-BR'), `${pct.toFixed(1)}%`, pct];
-                })}
-            />
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
 
 function KpiCard({ label, value }: { label: string; value: string }) {
   return (
@@ -257,13 +90,27 @@ function KpiCard({ label, value }: { label: string; value: string }) {
   );
 }
 
+const PAGE_SIZE = 20;
+
 function VoteTable({ title, columns, rows }: { title: string; columns: string[]; rows: any[][] }) {
+  const [page, setPage] = useState(0);
+  const totalPages = Math.ceil(rows.length / PAGE_SIZE);
+  const paged = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const startIdx = page * PAGE_SIZE;
+
   return (
     <div className="rounded-lg border border-border overflow-hidden">
-      <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50 border-b border-border">
-        {title}
+      <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50 border-b border-border flex items-center justify-between">
+        <span>{title} <span className="text-slate-400">({rows.length})</span></span>
+        {totalPages > 1 && (
+          <div className="flex items-center gap-1 text-[10px]">
+            <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-30"><ChevronLeft className="w-3.5 h-3.5" /></button>
+            <span className="font-mono px-1">{page + 1}/{totalPages}</span>
+            <button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-30"><ChevronRight className="w-3.5 h-3.5" /></button>
+          </div>
+        )}
       </div>
-      <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
+      <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="border-border/60">
@@ -275,12 +122,12 @@ function VoteTable({ title, columns, rows }: { title: string; columns: string[];
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((cells, i) => {
+            {paged.map((cells, i) => {
               const pct = cells[cells.length - 1] as number;
               const displayCells = cells.slice(0, -1);
               return (
-                <TableRow key={i} className="border-border/20">
-                  <TableCell className="text-xs text-slate-400 font-mono">{i + 1}</TableCell>
+                <TableRow key={startIdx + i} className="border-border/20">
+                  <TableCell className="text-xs text-slate-400 font-mono">{startIdx + i + 1}</TableCell>
                   {displayCells.map((c, j) => (
                     <TableCell key={j} className={cn("text-sm", j === displayCells.length - 2 ? "font-bold font-mono" : "")}>{c}</TableCell>
                   ))}
@@ -439,6 +286,11 @@ function HistoricoEleitoral({ historico, currentAno }: { historico: AnyRow[]; cu
           const votos = data ? Number(data.total_votos || 0) : 0;
           const zonas = zonasData[ano] || [];
 
+          // Compute effective total: use zone sum if main total is 0
+          const zonasDoAno = zonasData[ano] || [];
+          const totalFromZonas = zonasDoAno.reduce((s, z) => s + Number(z.total_votos || 0), 0);
+          const votosEfetivos = votos > 0 ? votos : totalFromZonas;
+
           return (
             <div key={ano} className="rounded-lg border transition-colors overflow-hidden"
               style={{
@@ -471,9 +323,9 @@ function HistoricoEleitoral({ historico, currentAno }: { historico: AnyRow[]; cu
                       </div>
                     </div>
                     <div className="text-right">
-                      {votos > 0 ? (
+                      {votosEfetivos > 0 ? (
                         <div>
-                          <div className="text-sm font-bold text-slate-900 font-mono">{votos.toLocaleString('pt-BR')}</div>
+                          <div className="text-sm font-bold text-slate-900 font-mono">{votosEfetivos.toLocaleString('pt-BR')}</div>
                           <div className="text-[10px] text-muted-foreground">votos</div>
                         </div>
                       ) : (
@@ -527,7 +379,7 @@ function HistoricoEleitoral({ historico, currentAno }: { historico: AnyRow[]; cu
                           <TableBody>
                             {zonas.map((z, i) => {
                               const zv = Number(z.total_votos || 0);
-                              const pct = votos > 0 ? (zv / votos) * 100 : 0;
+                              const pct = votosEfetivos > 0 ? (zv / votosEfetivos) * 100 : 0;
                               const zonaKey = `${ano}-${z.zona}`;
                               const isZonaExpanded = expandedZona === zonaKey;
                               const locais = locaisData[zonaKey] || [];
@@ -611,6 +463,9 @@ function HistoricoEleitoral({ historico, currentAno }: { historico: AnyRow[]; cu
 
 function PatrimonioSection({ bens, patrimonioTotal }: { bens: AnyRow[]; patrimonioTotal: number }) {
   const [aberto, setAberto] = useState(false);
+  const [page, setPage] = useState(0);
+  const totalPages = Math.ceil(bens.length / PAGE_SIZE);
+  const paged = bens.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   return (
     <section className="bg-white rounded-xl border border-border p-4">
@@ -636,30 +491,39 @@ function PatrimonioSection({ bens, patrimonioTotal }: { bens: AnyRow[]; patrimon
           {!bens.length ? (
             <p className="text-sm text-muted-foreground">Nenhum bem declarado.</p>
           ) : (
-            <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-[10px] text-slate-500">#</TableHead>
-                    <TableHead className="text-[10px] text-slate-500">Tipo</TableHead>
-                    <TableHead className="text-[10px] text-slate-500">Descrição</TableHead>
-                    <TableHead className="text-[10px] text-slate-500 text-right">Valor</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {bens.map((r, i) => (
-                    <TableRow key={i} className="border-border/30">
-                      <TableCell className="text-xs text-slate-400 font-mono">{i + 1}</TableCell>
-                      <TableCell className="text-xs text-slate-600">{r.tipo || '—'}</TableCell>
-                      <TableCell className="text-sm text-slate-900 max-w-[300px] truncate" title={r.descricao}>{r.descricao || '—'}</TableCell>
-                      <TableCell className="text-sm text-slate-900 text-right font-mono font-semibold">
-                        {r.valor ? formatBRL(Number(r.valor)) : '—'}
-                      </TableCell>
+            <>
+              {totalPages > 1 && (
+                <div className="flex items-center justify-end gap-1 text-[10px] mb-2">
+                  <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-30"><ChevronLeft className="w-3.5 h-3.5" /></button>
+                  <span className="font-mono px-1">{page + 1}/{totalPages}</span>
+                  <button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-30"><ChevronRight className="w-3.5 h-3.5" /></button>
+                </div>
+              )}
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-[10px] text-slate-500">#</TableHead>
+                      <TableHead className="text-[10px] text-slate-500">Tipo</TableHead>
+                      <TableHead className="text-[10px] text-slate-500">Descrição</TableHead>
+                      <TableHead className="text-[10px] text-slate-500 text-right">Valor</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {paged.map((r, i) => (
+                      <TableRow key={page * PAGE_SIZE + i} className="border-border/30">
+                        <TableCell className="text-xs text-slate-400 font-mono">{page * PAGE_SIZE + i + 1}</TableCell>
+                        <TableCell className="text-xs text-slate-600">{r.tipo || '—'}</TableCell>
+                        <TableCell className="text-sm text-slate-900 max-w-[300px] truncate" title={r.descricao}>{r.descricao || '—'}</TableCell>
+                        <TableCell className="text-sm text-slate-900 text-right font-mono font-semibold">
+                          {r.valor ? formatBRL(Number(r.valor)) : '—'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -668,12 +532,142 @@ function PatrimonioSection({ bens, patrimonioTotal }: { bens: AnyRow[]; patrimon
 }
 
 // ═══════════════════════════════════════════════════════
+// COMPOSIÇÃO DE VOTOS — FULL BREAKDOWN (SCREENSHOT LAYOUT)
+// ═══════════════════════════════════════════════════════
+
+function ComposicaoVotos({ dados, ano }: { dados: AnyRow[]; ano: number }) {
+  const [busca, setBusca] = useState('');
+
+  const totalVotos = useMemo(() => dados.reduce((s, r) => s + Number(r.total_votos || 0), 0), [dados]);
+  const municipios = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of dados) {
+      const m = String(r.municipio || 'N/I');
+      map.set(m, (map.get(m) || 0) + Number(r.total_votos || 0));
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+  }, [dados]);
+  const zonas = useMemo(() => {
+    const map = new Map<string, { votos: number; municipio: string }>();
+    for (const r of dados) {
+      const z = String(r.zona || '');
+      const prev = map.get(z);
+      map.set(z, { votos: (prev?.votos || 0) + Number(r.total_votos || 0), municipio: String(r.municipio || '') });
+    }
+    return [...map.entries()].sort((a, b) => b[1].votos - a[1].votos);
+  }, [dados]);
+  const bairros = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of dados) {
+      const b = String(r.bairro || 'NÃO INFORMADO');
+      if (b === 'NÃO INFORMADO') continue;
+      map.set(b, (map.get(b) || 0) + Number(r.total_votos || 0));
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+  }, [dados]);
+  const locais = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of dados) {
+      const e = String(r.escola || 'NÃO INFORMADO');
+      if (e === 'NÃO INFORMADO') continue;
+      map.set(e, (map.get(e) || 0) + Number(r.total_votos || 0));
+    }
+    return [...map.entries()];
+  }, [dados]);
+
+  const filteredBairros = useMemo(() => {
+    if (!busca) return bairros;
+    const l = busca.toLowerCase();
+    return bairros.filter(([b]) => b.toLowerCase().includes(l));
+  }, [bairros, busca]);
+
+  return (
+    <section className="bg-white rounded-xl border border-border p-4 space-y-4">
+      <div className="flex items-center gap-2 flex-wrap">
+        <Users className="w-4 h-4 text-primary" />
+        <h3 className="text-sm font-semibold text-slate-900">Composição de Votos</h3>
+        <Badge className="bg-primary text-primary-foreground text-[10px]">
+          {totalVotos.toLocaleString('pt-BR')} votos
+        </Badge>
+      </div>
+
+      {/* Search */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <Input
+          className="pl-9 h-9 text-sm"
+          placeholder="Buscar por zona, bairro ou escola..."
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+        />
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard label="Total de Votos" value={totalVotos.toLocaleString('pt-BR')} />
+        <KpiCard label="Municípios" value={String(municipios.length)} />
+        <KpiCard label="Zonas Eleitorais" value={String(zonas.length)} />
+        <KpiCard label="Bairros" value={String(bairros.length)} />
+      </div>
+
+      {/* Votos por Município */}
+      {municipios.length > 0 && (
+        <VoteTable
+          title="VOTOS POR MUNICÍPIO"
+          columns={['Município', 'Votos', '%']}
+          rows={municipios.map(([m, v]) => [m, v.toLocaleString('pt-BR'), `${(totalVotos > 0 ? (v / totalVotos) * 100 : 0).toFixed(1)}%`, totalVotos > 0 ? (v / totalVotos) * 100 : 0])}
+        />
+      )}
+
+      {/* Votos por Bairro */}
+      {filteredBairros.length > 0 && (
+        <VoteTable
+          title="VOTOS POR BAIRRO"
+          columns={['Bairro', 'Votos', '%']}
+          rows={filteredBairros.map(([b, v]) => [b, v.toLocaleString('pt-BR'), `${(totalVotos > 0 ? (v / totalVotos) * 100 : 0).toFixed(1)}%`, totalVotos > 0 ? (v / totalVotos) * 100 : 0])}
+        />
+      )}
+
+      {/* Votos por Zona Eleitoral */}
+      {zonas.length > 0 && (
+        <VoteTable
+          title="VOTOS POR ZONA ELEITORAL"
+          columns={['Zona', 'Município', 'Votos', '%']}
+          rows={zonas.map(([z, d]) => [`Zona ${z}`, d.municipio, d.votos.toLocaleString('pt-BR'), `${(totalVotos > 0 ? (d.votos / totalVotos) * 100 : 0).toFixed(1)}%`, totalVotos > 0 ? (d.votos / totalVotos) * 100 : 0])}
+        />
+      )}
+    </section>
+  );
+}
+
+function ComposicaoVotosSimples({ dados, ano }: { dados: AnyRow[]; ano: number }) {
+  const totalVotos = useMemo(() => dados.reduce((s, r) => s + Number(r.total_votos || 0), 0), [dados]);
+  return (
+    <section className="bg-white rounded-xl border border-border p-4 space-y-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <MapPinned className="w-4 h-4 text-primary" />
+        <h3 className="text-sm font-semibold text-slate-900">Votação por Zona — {ano}</h3>
+        <Badge variant="outline" className="text-[10px]">{dados.length} zonas</Badge>
+        <Badge className="bg-primary/10 text-primary text-[10px]">{totalVotos.toLocaleString('pt-BR')} votos</Badge>
+      </div>
+      <VoteTable
+        title="VOTOS POR ZONA ELEITORAL"
+        columns={['Zona', 'Município', 'Votos', '%']}
+        rows={dados.map((z) => {
+          const zv = Number(z.total_votos || 0);
+          const pct = totalVotos > 0 ? (zv / totalVotos) * 100 : 0;
+          return [`Zona ${z.zona}`, z.municipio, zv.toLocaleString('pt-BR'), `${pct.toFixed(1)}%`, pct];
+        })}
+      />
+    </section>
+  );
+}
+
 // FINANCES
 // ═══════════════════════════════════════════════════════
 
 function FinancesSection({ receitas }: { receitas: AnyRow[] }) {
-  if (!receitas.length) return null;
-
+  const [page, setPage] = useState(0);
   const totalReceitas = useMemo(
     () => receitas.reduce((s, r) => {
       const vk = pickKey(r, ['vr_receita', 'valor_receita', 'valor', 'VR_RECEITA']);
@@ -682,6 +676,11 @@ function FinancesSection({ receitas }: { receitas: AnyRow[] }) {
     }, 0),
     [receitas],
   );
+
+  const totalPages = Math.ceil(receitas.length / PAGE_SIZE);
+  const paged = receitas.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  if (!receitas.length) return null;
 
   return (
     <section className="bg-white rounded-xl border border-border p-4 space-y-3">
@@ -692,8 +691,15 @@ function FinancesSection({ receitas }: { receitas: AnyRow[] }) {
           {formatBRL(totalReceitas)} total
         </Badge>
         <Badge variant="outline" className="text-[10px]">{receitas.length} doações</Badge>
+        {totalPages > 1 && (
+          <div className="flex items-center gap-1 text-[10px] ml-auto">
+            <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-30"><ChevronLeft className="w-3.5 h-3.5" /></button>
+            <span className="font-mono px-1">{page + 1}/{totalPages}</span>
+            <button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-30"><ChevronRight className="w-3.5 h-3.5" /></button>
+          </div>
+        )}
       </div>
-      <div className="overflow-x-auto max-h-[400px] overflow-y-auto">
+      <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -703,13 +709,13 @@ function FinancesSection({ receitas }: { receitas: AnyRow[] }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {receitas.slice(0, 100).map((r, i) => {
+            {paged.map((r, i) => {
               const dk = pickKey(r, ['nm_doador', 'doador', 'nome_doador', 'NM_DOADOR']);
               const ok = pickKey(r, ['ds_origem_receita', 'origem', 'DS_ORIGEM_RECEITA']);
               const vk = pickKey(r, ['vr_receita', 'valor_receita', 'valor', 'VR_RECEITA']);
               const val = vk ? Number(String(r[vk]).replace(',', '.')) : 0;
               return (
-                <TableRow key={i} className="border-border/30">
+                <TableRow key={page * PAGE_SIZE + i} className="border-border/30">
                   <TableCell className="text-sm text-slate-900">{dk ? r[dk] : '—'}</TableCell>
                   <TableCell className="text-xs text-slate-500">{ok ? r[ok] : '—'}</TableCell>
                   <TableCell className="text-sm text-slate-900 text-right font-mono font-semibold">
@@ -783,11 +789,14 @@ export default function CandidatoPerfil() {
     queryKey: ['md', 'cand-auto', sq, anoFromUrl],
     enabled: !!sq,
     staleTime: 5 * 60 * 1000,
+    retry: 1,
     queryFn: async (): Promise<AnyRow | null> => {
       // Se tem ano na URL, busca direto nesse ano
       if (anoFromUrl && canUseDataset('candidatos', anoFromUrl)) {
-        const rows = await mdQuery(sqlPerfilCandidato(anoFromUrl, { sq: String(sq) }));
-        if (rows[0]) return { ...(rows[0] as AnyRow), _ano_encontrado: anoFromUrl };
+        try {
+          const rows = await mdQuery(sqlPerfilCandidato(anoFromUrl, { sq: String(sq) }));
+          if (rows[0]) return { ...(rows[0] as AnyRow), _ano_encontrado: anoFromUrl };
+        } catch { /* continua para outros anos */ }
       }
       // Senão, tenta todos os anos do mais recente ao mais antigo
       const anos = [...getAnosDisponiveis('candidatos')].sort((a, b) => b - a);
@@ -852,37 +861,60 @@ export default function CandidatoPerfil() {
   });
 
   // ── Composição de votos ──
-  // IMPORTANTE: usar SEMPRE o município/cargo do próprio candidato (não o filtro global),
-  // senão misturamos votos de candidatos com mesmo número em outras cidades/cargos.
   const nrCandidato = candidatoQ.data?.numero || candidatoQ.data?.NR_CANDIDATO || null;
   const cargoAtual = candidatoQ.data?.cargo || candidatoQ.data?.DS_CARGO || null;
-  const mun = candidatoQ.data?.municipio || candidatoQ.data?.NM_UE || municipio || null;
+  const mun = municipio || candidatoQ.data?.municipio || candidatoQ.data?.NM_UE || null;
 
+  // ── Composição de votos (bairro + escola + zona + município) ──
   const composicaoQ = useQuery({
-    queryKey: ['md', 'composicao', ano, nrCandidato, cargoAtual, mun],
-    enabled: !!nrCandidato && !!candidatoQ.data && (canUseDataset('boletim_urna', ano) || canUseDataset('votacao_secao', ano) || canUseDataset('votacao', ano)),
+    queryKey: ['md', 'composicao_votos', ano, nrCandidato, mun, cargoAtual],
+    enabled: !!nrCandidato && !!candidatoQ.data,
     staleTime: 5 * 60 * 1000,
-    retry: false,
+    retry: 1,
     queryFn: async () => {
       try {
-        const rows = await mdQuery(sqlComposicaoVotosCandidato(ano, nrCandidato!, mun ? String(mun) : undefined, cargoAtual ? String(cargoAtual) : undefined));
-        return (rows || []) as AnyRow[];
+        const rows = await mdQuery(sqlComposicaoVotosCandidato(ano, nrCandidato!, mun, cargoAtual));
+        return rows as AnyRow[];
       } catch (e) {
-        console.warn('Erro ao buscar composição de votos:', e);
+        console.warn('Composição de votos falhou, tentando fallback territorial:', e);
         return [] as AnyRow[];
       }
     },
   });
 
-  // ── Histórico eleitoral (usa nome completo) ──
+  // ── Votação territorial da eleição atual (fallback simples por zona) ──
+  const votacaoTerritorialQ = useQuery({
+    queryKey: ['md', 'votacao_territorial', ano, sq],
+    enabled: !!sq && !!candidatoQ.data,
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+    queryFn: async () => {
+      try {
+        const rows = await mdQuery(sqlVotacaoTerritorialDetalhada(ano, String(sq)));
+        return rows as AnyRow[];
+      } catch {
+        return [] as AnyRow[];
+      }
+    },
+  });
+
+
+  // ── Histórico eleitoral (prioriza CPF, fallback para nome completo) ──
   const candidato = candidatoQ.data;
+  const cpfHist = String(candidato?.cpf || candidato?.NR_CPF_CANDIDATO || '').trim();
   const nomeCompletoHist = String(candidato?.nome_completo || candidato?.NM_CANDIDATO || '').trim();
+  // CPF é mais confiável que nome (nomes podem variar entre eleições)
+  const historicoIdentificador = cpfHist.length >= 11
+    ? { cpf: cpfHist }
+    : nomeCompletoHist.length >= 3
+      ? { nomeCompleto: nomeCompletoHist }
+      : null;
 
   const historicoQ = useQuery({
-    queryKey: ['md', 'historico_votos', nomeCompletoHist],
-    enabled: nomeCompletoHist.length >= 3,
+    queryKey: ['md', 'historico_votos', cpfHist || nomeCompletoHist],
+    enabled: !!historicoIdentificador,
     staleTime: 10 * 60 * 1000,
-    queryFn: async () => mdQuery(sqlHistoricoComVotos({ nomeCompleto: nomeCompletoHist })),
+    queryFn: async () => mdQuery(sqlHistoricoComVotos(historicoIdentificador!)),
   });
 
   const isLoading = candidatoQ.isLoading;
@@ -895,6 +927,7 @@ export default function CandidatoPerfil() {
   const redes = redesQ.data || [];
   const historico = (historicoQ.data || []) as AnyRow[];
   const composicao = composicaoQ.data || [];
+  const votacaoTerritorial = votacaoTerritorialQ.data || [];
 
   const idade = calcIdade(candidato?.data_nascimento || candidato?.DT_NASCIMENTO);
 
@@ -985,13 +1018,23 @@ export default function CandidatoPerfil() {
         </div>
       </section>
 
-      {/* ══════ COMPOSIÇÃO DE VOTOS ══════ */}
-      <VoteCompositionSection
-        composicaoRows={composicao}
-        isLoading={composicaoQ.isLoading}
-        nrCandidato={nrCandidato}
-        ano={ano}
-      />
+
+      {/* ══════ COMPOSIÇÃO DE VOTOS (ELEIÇÃO FILTRADA) ══════ */}
+      {composicaoQ.isLoading ? (
+        <section className="bg-white rounded-xl border border-border p-4 space-y-3">
+          <Skeleton className="h-5 w-48 mb-3" />
+          <Skeleton className="h-[200px] w-full" />
+        </section>
+      ) : composicao.length > 0 ? (
+        <ComposicaoVotos dados={composicao} ano={ano} />
+      ) : votacaoTerritorialQ.isLoading ? (
+        <section className="bg-white rounded-xl border border-border p-4 space-y-3">
+          <Skeleton className="h-5 w-48 mb-3" />
+          <Skeleton className="h-[200px] w-full" />
+        </section>
+      ) : votacaoTerritorial.length > 0 ? (
+        <ComposicaoVotosSimples dados={votacaoTerritorial} ano={ano} />
+      ) : null}
 
       {/* ══════ HISTÓRICO ELEITORAL ══════ */}
       <HistoricoEleitoral historico={historico} currentAno={ano} />
