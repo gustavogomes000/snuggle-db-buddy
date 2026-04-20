@@ -656,16 +656,23 @@ export function sqlHistoricoComVotos(identificador: HistoricoIdentificador): str
 }
 
 /** Votos por zona de uma eleição específica. Usa boletim normalizado quando disponível.
- *  Por padrão NÃO filtra por município — mostra todas as cidades onde o candidato teve votos.
+ *  IMPORTANTE: para cargos MUNICIPAIS (vereador/prefeito), restringe ao município do candidato
+ *  para evitar somar votos de homônimos com mesmo número de urna em outras cidades.
+ *  Para cargos ESTADUAIS/FEDERAIS, mostra todas as cidades.
  */
 export function sqlVotosHistoricoPorZona(
   ano: number,
   sqCandidato: string | null,
   nrCandidato?: number | string | null,
   cargo?: string | null,
-  _municipio?: string | null, // ignorado — sempre mostra todas as cidades
+  municipio?: string | null,
 ): string {
   const boletimSubquery = buildBoletimNormalizadoSubquery(ano);
+  const cargoUpper = (cargo || '').toUpperCase();
+  const isCargoMunicipal = /VEREADOR|PREFEITO/.test(cargoUpper);
+  const municipioSafe = municipio ? sqlSafe(municipio) : null;
+  // Só restringe por município quando o cargo é municipal e temos o município do candidato
+  const restringePorMunicipio = isCargoMunicipal && municipioSafe;
 
   if (boletimSubquery && nrCandidato) {
     return `
@@ -677,6 +684,7 @@ export function sqlVotosHistoricoPorZona(
       WHERE b.nr_votavel = ${nrCandidato}
         AND b.ds_tipo_votavel = 'Nominal'
         ${buildBoletimCargoCondition('b', cargo)}
+        ${restringePorMunicipio ? `AND UPPER(b.nm_municipio) = UPPER('${municipioSafe}')` : ''}
       GROUP BY b.nr_zona, b.nm_municipio
       ORDER BY total_votos DESC
     `.trim();
@@ -687,6 +695,12 @@ export function sqlVotosHistoricoPorZona(
 
   if (sqCandidato) conds.push(`v.SQ_CANDIDATO = '${sqlSafe(sqCandidato)}'`);
   else if (nrCandidato) conds.push(`v.NR_CANDIDATO = ${Number(nrCandidato)}`);
+
+  // Restringe ao município APENAS quando filtramos por NR_CANDIDATO (homônimos com mesmo número)
+  // SQ_CANDIDATO já é único globalmente, mas adicionar o filtro é seguro e evita lixo de dados
+  if (restringePorMunicipio && nrCandidato && !sqCandidato) {
+    conds.push(`UPPER(v.NM_MUNICIPIO) = UPPER('${municipioSafe}')`);
+  }
 
   const primaryQuery = `
     SELECT
@@ -712,6 +726,7 @@ export function sqlVotosHistoricoPorZona(
         SUM(v.QT_VOTOS_NOMINAIS) AS total_votos
       FROM ${vot} v
       WHERE v.NR_CANDIDATO = ${nrCandidato}
+        ${restringePorMunicipio ? `AND UPPER(v.NM_MUNICIPIO) = UPPER('${municipioSafe}')` : ''}
         AND (SELECT COUNT(*) FROM primary_result) = 0
       GROUP BY v.NR_ZONA, v.NM_MUNICIPIO
       ORDER BY total_votos DESC
