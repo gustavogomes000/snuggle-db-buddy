@@ -65,7 +65,7 @@ function useCandidatos(ano: number, municipio: string, cargo: string | null, par
         FROM ${tab}
         WHERE ${conds.join(' AND ')}
         ORDER BY NM_URNA_CANDIDATO
-        LIMIT 300
+        LIMIT ${b ? 1000 : 300}
       `;
 
       return await mdQuery<any>(sql);
