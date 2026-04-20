@@ -852,9 +852,11 @@ export default function CandidatoPerfil() {
   });
 
   // ── Composição de votos ──
+  // IMPORTANTE: usar SEMPRE o município/cargo do próprio candidato (não o filtro global),
+  // senão misturamos votos de candidatos com mesmo número em outras cidades/cargos.
   const nrCandidato = candidatoQ.data?.numero || candidatoQ.data?.NR_CANDIDATO || null;
   const cargoAtual = candidatoQ.data?.cargo || candidatoQ.data?.DS_CARGO || null;
-  const mun = municipio || candidatoQ.data?.municipio || candidatoQ.data?.NM_UE || null;
+  const mun = candidatoQ.data?.municipio || candidatoQ.data?.NM_UE || municipio || null;
 
   const composicaoQ = useQuery({
     queryKey: ['md', 'composicao', ano, nrCandidato, cargoAtual, mun],
