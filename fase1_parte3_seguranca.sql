@@ -51,12 +51,28 @@ USING (
 
 -- ------------------------------------------------------------
 -- 3) REALTIME: bloquear broadcast de tabelas sensíveis
+-- (Postgres não suporta IF EXISTS aqui — usamos bloco que ignora erro)
 -- ------------------------------------------------------------
-ALTER PUBLICATION supabase_realtime DROP TABLE IF EXISTS public.liderancas;
-ALTER PUBLICATION supabase_realtime DROP TABLE IF EXISTS public.fiscais;
-ALTER PUBLICATION supabase_realtime DROP TABLE IF EXISTS public.possiveis_eleitores;
-ALTER PUBLICATION supabase_realtime DROP TABLE IF EXISTS public.pessoas;
-ALTER PUBLICATION supabase_realtime DROP TABLE IF EXISTS public.sindspag_associados;
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'public.liderancas',
+    'public.fiscais',
+    'public.possiveis_eleitores',
+    'public.pessoas',
+    'public.sindspag_associados'
+  ]
+  LOOP
+    BEGIN
+      EXECUTE format('ALTER PUBLICATION supabase_realtime DROP TABLE %s', t);
+      RAISE NOTICE 'Removido da publicação: %', t;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'Ignorado % (não estava na publicação ou não existe)', t;
+    END;
+  END LOOP;
+END $$;
 
 -- ------------------------------------------------------------
 -- 4) documentos_ia: restringir SELECT a admin
